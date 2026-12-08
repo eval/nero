@@ -23,10 +23,13 @@ module Nero
 
         keys = args.map(&:to_sym)
         value = credentials.dig(*keys)
-        return value unless value.nil?
+        # An empty string is a missing secret (a placeholder, not a key to sign with). Other
+        # values, like false or 0, are values.
+        empty = value.is_a?(String) && value.strip.empty?
+        return value unless value.nil? || empty
         return if context.all_optional?
 
-        context.add_error("credential #{args.join(".")} not found")
+        context.add_error("credential #{args.join(".")} #{empty ? "is empty" : "not found"}")
         nil
       end
     end

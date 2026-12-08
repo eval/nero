@@ -151,6 +151,36 @@ RSpec.describe Nero do
     end
   end
 
+  describe "an empty env value counts as not set" do
+    samples { |(yaml, environ)| Nero.load("a: #{yaml}", environ:)["a"] }
+
+    ["", "  ", "\n"].each do |empty|
+      sample ["!env FOO", {"FOO" => empty}], Nero::ParseError, "environment variable FOO is empty"
+      sample ["!env [FOO, fallback]", {"FOO" => empty}], "fallback"
+      sample ["!env? FOO", {"FOO" => empty}], nil
+      sample ["!env/integer FOO", {"FOO" => empty}], Nero::ParseError, "environment variable FOO is empty"
+      sample ["!env/integer [FOO, 5]", {"FOO" => empty}], 5
+      sample ["!env?/integer FOO", {"FOO" => empty}], nil
+      sample ["!env/bool FOO", {"FOO" => empty}], Nero::ParseError, "environment variable FOO is empty"
+      sample ["!env/bool [FOO, true]", {"FOO" => empty}], true
+      sample ["!env?/bool FOO", {"FOO" => empty}], nil
+      sample ["!env?/ip FOO", {"FOO" => empty}], nil
+      sample ["!env?/path FOO", {"FOO" => empty}], nil
+      sample ["!env FOO", {"FOO" => empty, "NERO_ALL_OPTIONAL" => "1"}], nil
+      # ...except for a list, where empty is a value
+      sample ["!env/list FOO", {"FOO" => empty}], []
+      sample ["!env?/list FOO", {"FOO" => empty}], []
+      sample ["!env/list [FOO, [x]]", {"FOO" => empty}], []
+    end
+
+    # a fallback written in the YAML may be empty: that is a choice
+    sample ['!env [FOO, ""]', {}], ""
+    sample ['!env [FOO, ""]', {"FOO" => ""}], ""
+    # a value with content is returned as is
+    sample ["!env FOO", {"FOO" => " x "}], " x "
+    sample ["!env FOO", {}], Nero::ParseError, "environment variable FOO is not set"
+  end
+
   describe "NERO_ALL_OPTIONAL / all_optional:" do
     let(:yaml) { "db: !env DATABASE_URL\nport: !env/integer [PORT, 3000]\nthreads: !env/integer THREADS" }
 
@@ -377,7 +407,7 @@ RSpec.describe Nero do
     sample "off", false
 
     sample "yy", Nero::ParseError
-    sample "", Nero::ParseError
+    sample "", Nero::ParseError, /FOO is empty/
 
     it "coerces the default when provided" do
       expect(Nero.load("a: !env/bool [FOO, 1]", environ: {})["a"]).to eq true

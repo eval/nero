@@ -142,6 +142,7 @@ Deprecated usage (e.g. `!ref [a, b]`) still works and prints a warning on stderr
   # ...or nil
   secret: !env? SECRET
   ```
+  An empty (or whitespace-only) variable counts as not set: `SECRET=` is an error for `!env SECRET`, and gives the fallback or `nil` for the other two. A fallback written in the YAML may be empty: `!env [SECRET, ""]`. This is how `${SECRET:-fallback}` works in a shell. It also means an empty variable can't switch off a fallback: to allow "blank to disable", leave the fallback out and use `!env? SENTRY_DSN` (`SENTRY_DSN=` → `nil`).
 - `!env/<type> KEY`, `!env?/<type> KEY`  
   Coerce env-values: `env/<type>` is required, `env?/<type>` optional (`nil` when not provided). The types are `integer` (or `int`), `float`, `bool` (or `boolean`), `path` (a [Pathname](https://rubyapi.org/3.4/o/pathname)), `ip` (an [IPAddr](https://rubyapi.org/3.4/o/ipaddr), see `!ip`) and `list`:
   ```yaml
@@ -151,7 +152,7 @@ Deprecated usage (e.g. `!ref [a, b]`) still works and prints a warning on stderr
   log_dir: !env/path [LOG_DIR, log]
   admin_ip: !env?/ip ADMIN_IP
   ```
-  - lists split on commas and strip whitespace (`a.com, b.com` → `["a.com", "b.com"]`, empty → `[]`). The fallback can be a string or a sequence:
+  - lists split on commas and strip whitespace (`a.com, b.com` → `["a.com", "b.com"]`). An empty variable is an empty list here (`ALLOWED_HOSTS=` → `[]`), not a missing one. The fallback can be a string or a sequence:
     ```yaml
     allowed_hosts: !env/list [ALLOWED_HOSTS, [localhost, 127.0.0.1]]
     cors_origins: !env?/list CORS_ORIGINS
@@ -258,7 +259,7 @@ config.x.app = Nero.config_for(:app)
   secret_key_base: !credentials secret_key_base
   stripe_key: !credentials [stripe, api_key]
   ```
-  A missing credential is an error (`nil` with `NERO_ALL_OPTIONAL`).
+  A missing or empty credential is an error (`nil` with `NERO_ALL_OPTIONAL`): `stripe: {api_key: ""}` stops the boot instead of handing your code an empty key. Only strings are checked; `false` and `0` are values.
 - `!path/rails_root`  
   Like `!path/git_root`, with the folder containing `config.ru` as root:
   ```yaml

@@ -38,10 +38,12 @@ Total refactor and so quite some breaking changes. See [UPGRADING.md](UPGRADING.
   - Nero::Util removed — deep_symbolize_keys and deep_transform_values are no longer needed.
   - Requires Ruby >= 3.3 (the oldest Ruby still receiving security fixes).
   - `!env?/bool` (formerly `!env/bool?`) returns `nil` when the variable is not set (0.6: `false`): missing is not the same as "no". Use a fallback for a default: `!env?/bool [DEBUG, false]`, or `!env/bool [DEBUG, false]`.
-  - `!env/bool` is strict: only `1/y/yes/true/on` (true) and `0/n/no/false/off` (false) are accepted, case-insensitive and ignoring surrounding whitespace. Anything else (including an empty value) is a parse error. Before, the check was not anchored, so any value containing e.g. a `y` (`maybe`, `anything`) was `true`.
+  - `!env/bool` is strict: only `1/y/yes/true/on` (true) and `0/n/no/false/off` (false) are accepted, case-insensitive and ignoring surrounding whitespace. Anything else is a parse error. Before, the check was not anchored, so any value containing e.g. a `y` (`maybe`, `anything`) was `true`.
+  - **An empty env var or credential counts as missing.** `FOO=` (or only whitespace) used to give `""`: for `!env FOO`, for `!env [FOO, fallback]` (the fallback was not used) and for `!credentials foo`. Now it is treated like a variable that is not set: an error for a required value (`environment variable FOO is empty`, `credential foo is empty`), the fallback when there is one, `nil` for `!env?` and with `NERO_ALL_OPTIONAL`. The same goes for the typed tags (`!env/integer`, `!env/bool`, ...), where an empty value used to be a coercion error even with a fallback. Exceptions: `!env/list` (an empty variable is `[]`), a fallback written in the YAML (`!env [FOO, ""]` stays `""`), and credentials that are not strings (`false`, `0`).
 
 ## Security
 
+  - A required secret can no longer be empty: `!env SECRET` and `!credentials secret` fail at boot for an empty value (see Breaking Changes). Before, an empty secret passed as "present", and e.g. an HMAC signed with it could be forged by anyone.
   - MFA required to publish this gem.
   - YAML can no longer instantiate arbitrary Ruby objects (`!ruby/object:...`). Like `YAML.load`, `Nero.load`/`load_file` only allow `Symbol`; `Nero.config_for` also allows `Date` and `Time` (unlike Rails' `config_for`, which uses `YAML.unsafe_load`). Anything else is a parse error; allow more with `permitted_classes:`, e.g. `Nero.load(yaml, permitted_classes: %w[Symbol Date])`. Aliases (anchors) stay allowed.
 

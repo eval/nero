@@ -26,6 +26,7 @@ Run your app or test suite once after upgrading and fix every warning.
 - [ ] [Custom tags](#7-custom-tags): new API; every `!tag` must be built in or registered
 - [ ] [Loading Ruby objects](#8-loading-ruby-objects): `extra_permitted_classes:` → `permitted_classes:`
 - [ ] [`NERO_ENV_ALL_OPTIONAL`](#9-nero_env_all_optional) → `NERO_ALL_OPTIONAL`
+- [ ] [Empty values](#10-empty-values-are-missing-values): an empty env var or credential counts as missing
 
 A good way to verify the upgrade: dump your config with 0.6 and with 0.7, per environment,
 and compare.
@@ -68,8 +69,8 @@ Results are plain Hashes: `Nero::Config` and its `dig!` are gone. Use `dig` or `
 **Silent.** Two changes:
 
 1. **`!env/bool` is strict.** Only `1/y/yes/true/on` and `0/n/no/false/off` are accepted
-   (case-insensitive, surrounding whitespace ignored). Anything else, including an empty
-   value, is a parse error. 0.6 matched without anchors, so any value containing a `y` (like
+   (case-insensitive, surrounding whitespace ignored). Anything else is a parse error (an
+   empty value counts as not set, see [10](#10-empty-values-are-missing-values)). 0.6 matched without anchors, so any value containing a `y` (like
    `maybe`) was `true`, and `FEATURE=n`-style typos could turn a feature on. Check the values
    you set in your environments.
 2. **A missing optional bool is `nil`** (0.6: `false`). Missing is not the same as "no". If
@@ -264,6 +265,31 @@ $ NERO_ALL_OPTIONAL=1 SECRET_KEY_BASE_DUMMY=1 bin/rails assets:precompile
 ```
 
 Per call: `Nero.load(yaml, all_optional: true)`.
+
+## 10. Empty values are missing values
+
+**Silent** where you have a fallback, **loud** (a parse error at boot) where the value is
+required.
+
+An env var or credential that is an empty string (or only whitespace) counts as not set. In
+0.6 an empty value was used as is:
+
+| YAML | `FOO=` in 0.6 | `FOO=` in 0.7 |
+|---|---|---|
+| `!env FOO` | `""` | error: `environment variable FOO is empty` |
+| `!env [FOO, fallback]` | `""` | `"fallback"` |
+| `!env? FOO` | `""` | `nil` |
+| `!env/integer [FOO, 3000]` | `0` | `3000` |
+
+`!env/list` is the exception: `FOO=` is an empty list (`[]`). The Rails tag `!credentials`
+follows the rule: `foo: ""` in your credentials is an error (`credential foo is empty`).
+
+Search your environments (`.env` files, `docker run -e FOO=`, the config vars of your host,
+your credentials files) for variables set to an empty value: they now fall back or fail at
+boot. If empty is what you mean, say so in the YAML: `!env [FOO, ""]`.
+
+A required secret that was empty reached your code as `""` before. Guards like
+`key.presence || raise` around such values can go.
 
 ## Ruby
 
