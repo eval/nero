@@ -2,10 +2,13 @@
 
 module Nero
   class EnvTag < BaseTag
-    def initialize(coerce: nil, optional: false, deprecated: nil)
+    # empty_ok: an empty (or whitespace-only) value is a value, not a missing one. Only for
+    #   coercions where empty means something, like a list (`HOSTS=` → `[]`).
+    def initialize(coerce: nil, optional: false, deprecated: nil, empty_ok: false)
       @deprecated = deprecated
       @coerce = coerce
       @optional = optional
+      @empty_ok = empty_ok
     end
 
     def deprecated? = !!@deprecated
@@ -23,9 +26,15 @@ module Nero
       end
 
       raw = context.environ[var_name]
+      # An empty value is a missing value: `FOO=` in a .env file is not a secret, and should
+      # not win from a fallback. (A fallback written in the YAML may be empty: that is a choice.)
+      empty = !@empty_ok && raw.is_a?(String) && raw.strip.empty?
+      raw = nil if empty
 
       if raw.nil? && default.nil?
-        context.add_error("environment variable #{var_name} is not set") unless @optional || context.all_optional?
+        unless @optional || context.all_optional?
+          context.add_error("environment variable #{var_name} is #{empty ? "empty" : "not set"}")
+        end
         return
       end
 

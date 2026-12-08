@@ -70,6 +70,29 @@ RSpec.describe "Nero::Rails" do
         .to eq("val" => nil)
     end
 
+    describe "an empty credential counts as missing" do
+      samples do |(value, environ)|
+        credentials[:key] = value
+        Nero.load("val: !credentials key", environ: environ || {})["val"]
+      end
+
+      sample [""], Nero::ParseError, "credential key is empty"
+      sample ["  "], Nero::ParseError, "credential key is empty"
+      sample ["\n"], Nero::ParseError, "credential key is empty"
+      sample ["", {"NERO_ALL_OPTIONAL" => "1"}], nil
+      sample [" x "], " x "
+      # only strings: these are values
+      sample [0], 0
+      sample [[]], []
+      sample [{}], {}
+
+      it "names the nested key" do
+        credentials[:aws][:access_key_id] = ""
+        expect { Nero.load("val: !credentials [aws, access_key_id]", environ: {}) }
+          .to raise_error(Nero::ParseError, "credential aws.access_key_id is empty")
+      end
+    end
+
     describe "wrong shapes report, never raise" do
       samples { |yaml| Nero.load("val: !credentials #{yaml}", environ: {}) }
 
