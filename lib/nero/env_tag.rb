@@ -25,6 +25,15 @@ module Nero
         return
       end
 
+      # [FOO, 1, 2] would silently use 1 and drop 2. The values are not echoed: a nested tag
+      # may have resolved to a secret.
+      if args.size > 2
+        hint = @coerce.equal?(Parser::TO_LIST) ? " (a list as fallback is a nested sequence: [#{var_name}, [a, b]])" : ""
+        context.add_error("!env tags take a variable name and one optional fallback, " \
+          "got #{args.size} arguments for #{var_name}#{hint}")
+        return
+      end
+
       raw = context.environ[var_name]
       # An empty value is a missing value: `FOO=` in a .env file is not a secret, and should
       # not win from a fallback. (A fallback written in the YAML may be empty: that is a choice.)

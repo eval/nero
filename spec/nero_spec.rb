@@ -181,6 +181,24 @@ RSpec.describe Nero do
     sample ["!env FOO", {}], Nero::ParseError, "environment variable FOO is not set"
   end
 
+  describe "!env takes a variable name and one fallback" do
+    samples { |(yaml, environ)| Nero.load("a: #{yaml}", environ: environ || {})["a"] }
+
+    sample ["!env [FOO, a, b]"], Nero::ParseError, /one optional fallback, got 3 arguments for FOO\z/
+    sample ["!env? [FOO, a, b]"], Nero::ParseError, /got 3 arguments for FOO/
+    sample ["!env/integer [PORT, 1, 2]"], Nero::ParseError, /got 3 arguments for PORT/
+    # also when the variable is set: the YAML is wrong either way
+    sample ["!env [FOO, a, b]", {"FOO" => "x"}], Nero::ParseError, /got 3 arguments/
+    sample ["!env/list [FOO, 1, 2]"], Nero::ParseError,
+      /got 3 arguments for FOO \(a list as fallback is a nested sequence: \[FOO, \[a, b\]\]\)/
+    sample ["!env/list [FOO, [1, 2]]"], %w[1 2]
+
+    it "doesn't echo the arguments (a nested tag may hold a secret)" do
+      expect { Nero.load("a: !env [FOO, !env SECRET, x]", environ: {"SECRET" => "s3cret"}) }
+        .to raise_error(Nero::ParseError) { expect(_1.message).not_to include("s3cret") }
+    end
+  end
+
   describe "NERO_ALL_OPTIONAL / all_optional:" do
     let(:yaml) { "db: !env DATABASE_URL\nport: !env/integer [PORT, 3000]\nthreads: !env/integer THREADS" }
 

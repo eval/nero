@@ -40,6 +40,7 @@ Total refactor and so quite some breaking changes. See [UPGRADING.md](UPGRADING.
   - `!env?/bool` (formerly `!env/bool?`) returns `nil` when the variable is not set (0.6: `false`): missing is not the same as "no". Use a fallback for a default: `!env?/bool [DEBUG, false]`, or `!env/bool [DEBUG, false]`.
   - `!env/bool` is strict: only `1/y/yes/true/on` (true) and `0/n/no/false/off` (false) are accepted, case-insensitive and ignoring surrounding whitespace. Anything else is a parse error. Before, the check was not anchored, so any value containing e.g. a `y` (`maybe`, `anything`) was `true`.
   - **An empty env var or credential counts as missing.** `FOO=` (or only whitespace) used to give `""`: for `!env FOO`, for `!env [FOO, fallback]` (the fallback was not used) and for `!credentials foo`. Now it is treated like a variable that is not set: an error for a required value (`environment variable FOO is empty`, `credential foo is empty`), the fallback when there is one, `nil` for `!env?` and with `NERO_ALL_OPTIONAL`. The same goes for the typed tags (`!env/integer`, `!env/bool`, ...), where an empty value used to be a coercion error even with a fallback. Exceptions: `!env/list` (an empty variable is `[]`), a fallback written in the YAML (`!env [FOO, ""]` stays `""`), and credentials that are not strings (`false`, `0`).
+  - `!env` tags with more than a variable name and one fallback are a parse error: `!env/list [HOSTS, a, b]` used `a` and silently dropped `b`. Write a list fallback as a nested sequence: `!env/list [HOSTS, [a, b]]`.
 
 ## Security
 
