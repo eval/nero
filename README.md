@@ -157,6 +157,7 @@ Deprecated usage (e.g. `!ref [a, b]`) still works and prints a warning on stderr
     allowed_hosts: !env/list [ALLOWED_HOSTS, [localhost, 127.0.0.1]]
     cors_origins: !env?/list CORS_ORIGINS
     ```
+    The elements are strings; for a list of another type, wrap it: `!list/ip [!env/list TRUSTED_PROXIES]` (see `!list/<type>`).
   - bools accept `1/y/yes/true/on` and `0/n/no/false/off` (case-insensitive); anything else is an error:
     ```yaml
     # required
@@ -211,12 +212,22 @@ Deprecated usage (e.g. `!ref [a, b]`) still works and prints a warning on stderr
   office: !ip 192.168.0.0/24
   # a sequence of one, to nest a tag:
   admin_ip: !ip [!env [ADMIN_IP, 127.0.0.1]]
-  # for several: a list with one !ip per item
-  trusted_proxies:
-    - !ip 173.245.48.0/20
-    - !ip 2400:cb00::/32
   ```
-  Ranges answer `include?`: `config["office"].include?(request.remote_ip)`.
+  Ranges answer `include?`: `config["office"].include?(request.remote_ip)`. For several, see `!list/ip`.
+- `!list/<type>`  
+  A list with every element coerced to one type. The types are those of `!env/<type>`: `integer` (or `int`), `float`, `bool` (or `boolean`), `path` and `ip`:
+  ```yaml
+  trusted_proxies: !list/ip
+    - 173.245.48.0/20
+    - 2400:cb00::/32
+  # from the environment: nest !env/list (TRUSTED_PROXIES=173.245.48.0/20,10.0.0.1)
+  trusted_proxies: !list/ip [!env/list TRUSTED_PROXIES]
+  # ...mixed with literals
+  trusted_proxies: !list/ip [!env/list TRUSTED_PROXIES, 10.0.0.1]
+  ports: !list/integer [!env/list [PORTS, [80, 443]]]
+  ```
+  A nested list is flattened one level, and a `nil` element is skipped, so `!list/ip [!env?/list TRUSTED_PROXIES]` is `[]` when the variable is not set. Every element that can't be coerced is reported: `cannot coerce list element 2 ("192.168.0/20"): not a valid IP address or CIDR range`.  
+  For other element types, register your own: `nero.add_tag("list/upcase", Nero::ListTag.new(coerce: :upcase.to_proc))`.
 - `!ref`  
   Include values from elsewhere:
   ```yaml
