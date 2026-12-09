@@ -8,9 +8,8 @@ module Nero
   #   admin: !ip 10.0.0.1
   #   office: !ip 192.168.0.0/24
   #   admin_ip: !ip [!env [ADMIN_IP, 127.0.0.1]]  # a sequence of one, to nest a tag
-  #   proxies:                                   # a list: one !ip per item
-  #     - !ip 173.245.48.0/20
-  #     - !ip 2400:cb00::/32
+  #
+  # For a list of them, see ListTag (!list/ip).
   #
   # IPAddr#include? tells whether an address is in a range:
   #   config["office"].include?(request.remote_ip)
@@ -18,7 +17,7 @@ module Nero
     def resolve(args, context:)
       unless args.is_a?(Array) && args.size == 1 && args.first.is_a?(String)
         context.add_error("!ip expects one address or CIDR range, got #{args.inspect} " \
-          "(for several, use a list with one !ip per item)")
+          "(for several, use !list/ip)")
         return
       end
 

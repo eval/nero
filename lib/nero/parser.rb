@@ -78,6 +78,13 @@ module Nero
       add_tag("format", FormatTag.new)
       add_tag("ref", RefTag.new)
       add_tag("ip", IpTag.new)
+      add_tag("list/int", ListTag.new(coerce: TO_INT, type: Integer))
+      add_tag("list/integer", ListTag.new(coerce: TO_INT, type: Integer))
+      add_tag("list/float", ListTag.new(coerce: TO_FLOAT, type: Float))
+      add_tag("list/bool", ListTag.new(coerce: TO_BOOL, type: [TrueClass, FalseClass]))
+      add_tag("list/boolean", ListTag.new(coerce: TO_BOOL, type: [TrueClass, FalseClass]))
+      add_tag("list/path", ListTag.new(coerce: TO_PATH, type: Pathname))
+      add_tag("list/ip", ListTag.new(coerce: TO_IP, type: IPAddr))
       add_tag("path/git_root", RootPathTag.new(containing: ".git"))
       block&.call(self)
     end

@@ -181,6 +181,24 @@ RSpec.describe Nero do
     sample ["!env FOO", {}], Nero::ParseError, "environment variable FOO is not set"
   end
 
+  describe "!env takes a variable name and one fallback" do
+    samples { |(yaml, environ)| Nero.load("a: #{yaml}", environ: environ || {})["a"] }
+
+    sample ["!env [FOO, a, b]"], Nero::ParseError, /one optional fallback, got 3 arguments for FOO\z/
+    sample ["!env? [FOO, a, b]"], Nero::ParseError, /got 3 arguments for FOO/
+    sample ["!env/integer [PORT, 1, 2]"], Nero::ParseError, /got 3 arguments for PORT/
+    # also when the variable is set: the YAML is wrong either way
+    sample ["!env [FOO, a, b]", {"FOO" => "x"}], Nero::ParseError, /got 3 arguments/
+    sample ["!env/list [FOO, 1, 2]"], Nero::ParseError,
+      /got 3 arguments for FOO \(a list as fallback is a nested sequence: \[FOO, \[a, b\]\]\)/
+    sample ["!env/list [FOO, [1, 2]]"], %w[1 2]
+
+    it "doesn't echo the arguments (a nested tag may hold a secret)" do
+      expect { Nero.load("a: !env [FOO, !env SECRET, x]", environ: {"SECRET" => "s3cret"}) }
+        .to raise_error(Nero::ParseError) { expect(_1.message).not_to include("s3cret") }
+    end
+  end
+
   describe "NERO_ALL_OPTIONAL / all_optional:" do
     let(:yaml) { "db: !env DATABASE_URL\nport: !env/integer [PORT, 3000]\nthreads: !env/integer THREADS" }
 
@@ -521,7 +539,7 @@ RSpec.describe Nero do
     sample "[!env [ADMIN_IP, 127.0.0.1]]", IPAddr.new("127.0.0.1")
     sample "nope", Nero::ParseError, /"nope" is not a valid IP address/
     sample "999.1.1.1", Nero::ParseError, /not a valid IP address/
-    sample "[1.2.3.4, 5.6.7.8]", Nero::ParseError, /one !ip per item/
+    sample "[1.2.3.4, 5.6.7.8]", Nero::ParseError, /for several, use !list\/ip/
     sample "", Nero::ParseError, /expects one address/
     sample "{x: 1}", Nero::ParseError, /expects one address/
 
@@ -529,6 +547,69 @@ RSpec.describe Nero do
       proxies = Nero.load("proxies:\n  - !ip 173.245.48.0/20\n  - !ip 2400:cb00::/32")["proxies"]
       expect(proxies.map(&:to_range).map(&:first)).to eq([IPAddr.new("173.245.48.0"), IPAddr.new("2400:cb00::")])
       expect(proxies.first.include?("173.245.50.1")).to be(true)
+    end
+  end
+
+  describe "!list/<type>" do
+    samples { |(yaml, environ)| Nero.load("a: #{yaml}", environ: environ || {})["a"] }
+
+    ips = [IPAddr.new("173.245.48.0/20"), IPAddr.new("10.0.0.1")]
+
+    sample ["!list/ip\n  - 173.245.48.0/20\n  - 10.0.0.1"], ips
+    sample ["!list/ip [173.245.48.0/20, 10.0.0.1]"], ips
+    sample ["!list/ip [2400:cb00::/32]"], [IPAddr.new("2400:cb00::/32")]
+    # from the environment, by nesting; flattened one level
+    sample ["!list/ip [!env/list PROXIES]", {"PROXIES" => "173.245.48.0/20, 10.0.0.1"}], ips
+    sample ["!list/ip [!env/list PROXIES, 10.0.0.1]", {"PROXIES" => "173.245.48.0/20"}], ips
+    sample ["!list/ip [!env/list [PROXIES, [173.245.48.0/20, 10.0.0.1]]]"], ips
+    # an element that is already the right type passes through
+    sample ["!list/ip [!ip 173.245.48.0/20, 10.0.0.1]"], ips
+    sample ["!list/integer [80, \"443\", !env PORT]", {"PORT" => "08"}], [80, 443, 8]
+    # a scalar is a list of one
+    sample ["!list/ip 10.0.0.1"], [IPAddr.new("10.0.0.1")]
+    sample ["!list/ip [!env IP]", {"IP" => "10.0.0.1"}], [IPAddr.new("10.0.0.1")]
+    # empty, and nil elements
+    sample ["!list/ip"], []
+    sample ["!list/ip []"], []
+    sample ["!list/ip [!env/list PROXIES]", {"PROXIES" => ""}], []
+    sample ["!list/ip [!env?/list PROXIES]"], []
+    sample ["!list/ip [~, 10.0.0.1, !env? NOPE]"], [IPAddr.new("10.0.0.1")]
+
+    # the other types
+    sample ["!list/int [!env/list PORTS]", {"PORTS" => "80,443"}], [80, 443]
+    sample ["!list/float [1, 2.5, \"3\"]"], [1.0, 2.5, 3.0]
+    sample ["!list/bool [yes, \"off\", !env DEBUG]", {"DEBUG" => "1"}], [true, false, true]
+    sample ["!list/boolean [!env/list FLAGS]", {"FLAGS" => "y,n"}], [true, false]
+    sample ["!list/path [log, /tmp]"], [Pathname.new("log"), Pathname.new("/tmp")]
+
+    # errors name the element, and all of them are reported
+    sample ["!list/ip [10.0.0.1, 192.168.0/20]"], Nero::ParseError,
+      'cannot coerce list element 2 ("192.168.0/20"): not a valid IP address or CIDR range'
+    sample ["!list/ip [nope, 10.0.0.1, 999.1.1.1]"], Nero::ParseError, /element 1 \("nope"\).*element 3 \("999.1.1.1"\)/
+    sample ["!list/ip [!env/list PROXIES, x]", {"PROXIES" => "10.0.0.1,10.0.0.2"}], Nero::ParseError, /element 3 \("x"\)/
+    sample ["!list/integer [1.5]"], Nero::ParseError, /cannot coerce list element 1 \(1.5\)/
+    sample ["!list/integer [true]"], Nero::ParseError, /cannot coerce list element 1 \(true\)/
+    sample ["!list/ip [{a: 1}]"], Nero::ParseError, /list element 1 must be a scalar/
+    sample ["!list/ip [[[10.0.0.1]]]"], Nero::ParseError, /list element 1 must be a scalar, got \["10.0.0.1"\]/
+    sample ["!list/ip {a: 10.0.0.1}"], Nero::ParseError, /expects a sequence or a scalar, got a mapping/
+    sample ["!list/uri [x]"], Nero::ParseError, /unknown tag !list\/uri/
+
+    it "works with an anchor, in either order; the alias gets the coerced list" do
+      ["&tp !list/ip", "!list/ip &tp"].each do |props|
+        result = Nero.load("a: #{props}\n  - 173.245.48.0/20\n  - 10.0.0.1\nb: *tp", environ: {})
+        expect(result).to eq("a" => ips, "b" => ips)
+      end
+    end
+
+    it "resolves a !ref element" do
+      expect(Nero.load("admin: 10.0.0.1\na: !list/ip [!ref admin, 10.0.0.2]", environ: {})["a"])
+        .to eq([IPAddr.new("10.0.0.1"), IPAddr.new("10.0.0.2")])
+    end
+
+    it "takes a custom element type" do
+      yaml = "a: !list/upcase [x, !env/list Y]"
+      result = Nero.load(yaml, environ: {"Y" => "y,z"}) { _1.add_tag("list/upcase", Nero::ListTag.new(coerce: :upcase.to_proc)) }
+      expect(result).to eq("a" => %w[X Y Z])
     end
   end
 
