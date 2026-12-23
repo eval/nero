@@ -49,6 +49,7 @@ production:
 * 🧾 all problems reported at once, not just the first
 * 🛠️ add custom tags
 * 🛤️ `Rails.application.config_for` drop-in
+* 🔑 secrets from the OS keyring (macOS, Linux)
 * ♻️ no dependencies
 
 ## Installation
@@ -289,6 +290,73 @@ config.x.app = Nero.config_for(:app)
   # config[:stage].beta? #=> true
   ```
 
+### secrets from the OS keyring
+
+For a CLI or a script on your own machine: keep the password out of the config file and in the keyring of the OS. Opt-in, as it is the one tag that runs a program:
+
+```ruby
+require "nero/keyring"   # or in the Gemfile: gem "nero", require: "nero/keyring"
+
+Nero.load_file(File.expand_path("~/.config/app/config.yml"))
+```
+
+- `!secret/keyring`  
+  The secret stored for a service and an account:
+  ```yaml
+  grimmory:
+    url: https://grimmory.example.com
+    username: gert
+    password: !secret/keyring [grimmory, gert]   # [service, account]
+    # ...or without repeating the username:
+    password: !secret/keyring [grimmory, !ref grimmory.username]
+    # ...with a fallback, so the same file works where there is no keyring (CI, a container):
+    password: !secret/keyring [grimmory, gert, !env? GRIMMORY_PASSWORD]
+  ```
+  A missing entry is an error that names the command to add it; with a fallback it is the fallback, and with `NERO_ALL_OPTIONAL` (or `all_optional: true`) it is `nil`, e.g. for a task that prints the config without needing the password. The same goes for a keyring that can't be asked: tool not installed, an OS without one, or no answer within the timeout.
+
+  | | macOS (Keychain) | Linux, BSD (Secret Service: gnome-keyring, KWallet, KeePassXC) |
+  |---|---|---|
+  | reads with | `security find-generic-password -s <service> -a <account> -w` | `secret-tool lookup service <service> account <account>` |
+  | add an entry | `security add-generic-password -U -s grimmory -a gert -w` | `secret-tool store --label=Grimmory service grimmory account gert` |
+
+  Both commands to add an entry ask for the secret, so it stays out of your shell history. Good to know:
+  - It is as safe as your keyring: any program running as you can read the entry, like the file it replaces. What you gain is a config file without a secret in it.
+  - Linux: `secret-tool` comes with libsecret and needs your desktop session (its D-Bus), so not a system service or a bare ssh session. An entry is found by its attribute names: one stored by a tool that names them differently (Python's `keyring` and go-keyring use `service`/`username`) needs `attributes:`, see below.
+  - macOS: not tested yet. `security` prints a secret with non-ASCII characters hex-encoded, and reading an entry another app created may open an "allow access" dialog.
+  - Windows: no backend, bring your own (see below).
+  - Nested tags resolve before the tag they are in, so put the keyring on the outside: `!env [PASSWORD, !secret/keyring [grimmory, gert]]` asks the keyring even when `PASSWORD` is set.
+
+  **Seeding it from a password manager**  
+  Let 1Password or Bitwarden stay the source of truth and copy the one secret into the keyring; reading the keyring takes milliseconds and needs no unlocked vault. The same line refreshes it after a password change:
+  ```sh
+  # Linux: secret-tool reads the secret from stdin
+  op read "op://Private/Grimmory/password" \
+    | secret-tool store --label=Grimmory service grimmory account gert
+  bw get password Grimmory \
+    | secret-tool store --label=Grimmory service grimmory account gert
+
+  # macOS: security has no stdin form, so the secret is briefly visible in the process list
+  security add-generic-password -U -s grimmory -a gert -w "$(op read 'op://Private/Grimmory/password')"
+  security add-generic-password -U -s grimmory -a gert -w "$(bw get password Grimmory)"
+  ```
+
+  **Options**  
+  Register the tag yourself to change them (your block runs after the require, so this replaces the default one):
+  ```ruby
+  Nero.load_file(path) do |nero|
+    # Linux: the attribute names to look up (default: service, account)
+    nero.add_tag("secret/keyring", Nero::KeyringTag.new(attributes: %w[service username]))
+    # seconds to wait for the keyring, e.g. when it is locked (default: 5, nil: forever)
+    nero.add_tag("secret/keyring", Nero::KeyringTag.new(timeout: 30))
+    # force a backend (:security or :secret_tool), or bring your own:
+    # anything that takes (service, account) and returns the secret, or nil when there is none
+    nero.add_tag("secret/keyring", Nero::KeyringTag.new(backend: ->(service, account) {
+      out, status = Open3.capture2("pass", "show", "#{service}/#{account}")
+      out.lines.first&.chomp if status.success?
+    }))
+  end
+  ```
+
 ### custom tags
 
 Pass a block to `Nero.load`, `Nero.load_file`, `Nero.config_for` or `Nero::Parser.new` and register tags with `add_tag(name, tag)`. Built-in tags with the same name are replaced.
@@ -363,6 +431,22 @@ There's three ways to create your own tags.
    end
    #=> {"secret" => "EAyq yqEEmsq", "very_secret" => "Cywo woCCkqo"}
    ```
+
+A tag that asks for a secret at the terminal is a few lines. It is not built in: it can't work in an unattended run, and asks on every load.
+```ruby
+require "io/console"
+
+Nero.load_file("config/app.yml") do |nero|
+  # password: !secret/prompt Grimmory password
+  nero.add_tag("secret/prompt", ->(args, context:) {
+    next if context.all_optional?
+    secret = IO.console&.getpass("#{args.first}: ")
+    context.add_error("no terminal to ask for #{args.first}") unless secret
+    secret
+  })
+end
+```
+
 
 ## Development
 

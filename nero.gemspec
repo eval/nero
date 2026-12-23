@@ -18,6 +18,7 @@ Gem::Specification.new do |spec|
     - IP addresses and ranges: !ip
     - paths below the project root: !path/git_root (and !path/rails_root)
     - Rails: !credentials, !duration, !str/inquirer, Nero.config_for
+    - secrets from the OS keyring: !secret/keyring (require "nero/keyring")
     - custom tags via a block
 
     See README for examples.
