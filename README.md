@@ -325,6 +325,7 @@ Nero.load_file(File.expand_path("~/.config/app/config.yml"))
   Both commands to add an entry ask for the secret, so it stays out of your shell history. Good to know:
   - It is as safe as your keyring: any program running as you can read the entry, like the file it replaces. What you gain is a config file without a secret in it.
   - Linux: `secret-tool` comes with libsecret and needs your desktop session (its D-Bus), so not a system service or a bare ssh session. An entry is found by its attribute names: one stored by a tool that names them differently (Python's `keyring` and go-keyring use `service`/`username`) needs `attributes:`, see below.
+  - Linux, a gnome-keyring without a password (as set up by some distributions): it keeps secrets in a plain-text file, and loses a leading space or a secret with a backslash in it. Check with `secret-tool lookup` a while after storing such a secret.
   - macOS: reading an entry another app created may open an "allow access" dialog; one added with `security` doesn't.
   - Windows: no backend, bring your own (see below).
   - Nested tags resolve before the tag they are in, so put the keyring on the outside: `!env [PASSWORD, !secret/keyring [grimmory, gert]]` asks the keyring even when `PASSWORD` is set.

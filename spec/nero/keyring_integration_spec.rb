@@ -44,8 +44,6 @@ RSpec.describe "!secret/keyring, with a real keyring", if: ENV["NERO_KEYRING_SPE
     expect(load_secret("plain")).to eq("s3cr3t")
   end
 
-  # No leading space: `secret-tool store` (libsecret 0.21.8) now and then drops one from
-  # stdin, so what is read back would not be what this spec meant to store.
   it "keeps spaces, also at the end" do
     store("spaces", "pass word ")
     expect(load_secret("spaces")).to eq("pass word ")
@@ -64,14 +62,20 @@ RSpec.describe "!secret/keyring, with a real keyring", if: ENV["NERO_KEYRING_SPE
     expect(load_secret("nobody", all_optional: true)).to be_nil
   end
 
-  it "keeps quotes and backslashes" do
-    store("quotes", %(say "hi" \\o/ 'x'))
-    expect(load_secret("quotes")).to eq(%(say "hi" \\o/ 'x'))
-  end
+  # macOS only: this is about reading what `security -g` prints. On Linux secret-tool
+  # prints the secret as is, and a passwordless (plain-text) gnome-keyring does not keep
+  # such secrets: it writes them unescaped, so on re-reading its file a leading space is
+  # gone and a secret with a backslash is empty.
+  if mac
+    it "keeps quotes, backslashes and a leading space" do
+      store("quotes", %( say "hi" \\o/ 'x'))
+      expect(load_secret("quotes")).to eq(%( say "hi" \\o/ 'x'))
+    end
 
-  it "reads a secret of several lines" do
-    store("lines", "one\ntwo")
-    expect(load_secret("lines")).to eq("one\ntwo")
+    it "reads a secret of several lines" do
+      store("lines", "one\ntwo")
+      expect(load_secret("lines")).to eq("one\ntwo")
+    end
   end
 
   it "reads a secret with non-ASCII characters" do
