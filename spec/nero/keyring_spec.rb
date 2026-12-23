@@ -23,9 +23,22 @@ RSpec.describe "!secret/keyring" do
   def load_secret(tag, args = "[grimmory, gert]", **opts) = load("a: !secret/keyring #{args}", tag, **opts)["a"]
 
   describe "on macOS" do
-    it "asks security, and strips the newline it adds" do
-      expect(load_secret(tag_running("darwin24", out: "s3cr3t\n"))).to eq("s3cr3t")
-      expect(@argv).to eq(%w[/usr/bin/security find-generic-password -s grimmory -a gert -w])
+    it "asks security, which writes the password to stderr" do
+      expect(load_secret(tag_running("darwin24", out: "keychain: ...\n", err: %(password: "s3cr3t"\n)))).to eq("s3cr3t")
+      expect(@argv).to eq(%w[/usr/bin/security find-generic-password -s grimmory -a gert -g])
+    end
+
+    describe "the password" do
+      samples { |err| load_secret(tag_running("darwin24", err: "#{err}\n")) }
+
+      sample %(password: " pass word "), " pass word "
+      sample %(password: "say "hi" \\o/"), %(say "hi" \\o/)
+      # anything but printable ASCII comes as hex, followed by an escaped form
+      sample %(password: 0x70C3A4737377C3B6726420E29C93  "p\\303\\244ssw\\303\\266rd \\342\\234\\223"), "pässwörd ✓"
+      sample %(password: 0x610A62  "a\\012b"), "a\nb"
+      sample %(password: 0xFF  "\\377"), "\xFF".b
+      sample "password: ", Nero::ParseError, /no keyring entry/
+      sample "", Nero::ParseError, /no keyring entry/
     end
 
     it "takes exit 44 as not found, and says how to add the entry" do

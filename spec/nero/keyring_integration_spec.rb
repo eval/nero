@@ -62,6 +62,16 @@ RSpec.describe "!secret/keyring, with a real keyring", if: ENV["NERO_KEYRING_SPE
     expect(load_secret("nobody", all_optional: true)).to be_nil
   end
 
+  it "keeps quotes and backslashes" do
+    store("quotes", %(say "hi" \\o/ 'x'))
+    expect(load_secret("quotes")).to eq(%(say "hi" \\o/ 'x'))
+  end
+
+  it "reads a secret of several lines" do
+    store("lines", "one\ntwo")
+    expect(load_secret("lines")).to eq("one\ntwo")
+  end
+
   it "reads a secret with non-ASCII characters" do
     store("unicode", "pässwörd ✓")
     expect(load_secret("unicode")).to eq("pässwörd ✓")
