@@ -67,6 +67,7 @@ Total refactor and so quite some breaking changes. See [UPGRADING.md](UPGRADING.
 
 ## Bug fixes
 
+  - `Nero.config_for` takes the options of `Nero.load_file` (`environ:`, `all_optional:`), e.g. to spec a config with given env-vars: `Nero.config_for(:app, env: :production, environ: {...})`. It raised `ArgumentError: unknown keyword: :environ`.
   - `!path/git_root` / `!path/rails_root` join all segments again, as in 0.6 (`[config, app.yml]` → `<root>/config/app.yml`; the release candidates dropped all but the first), so other tags can fill in segments: `!path/rails_root [storage, !env TENANT]`. A `nil` segment (e.g. a missing `!env?`), an absolute segment, a mapping or a non-string is a parse error instead of silently resolving to the root (or crashing on a number).
   - Tag arguments: a bare tag (`a: !my/tag`) passes no args (`[]`, was `[nil]`), and a quoted scalar stays a string (`!my/tag "123"` → `["123"]`, `!my/tag ""` → `[""]`; was `[123]` and `[nil]`).
   - `!env/integer` parses decimal only: `08` is `8` instead of an error (`Integer("08")` reads it as octal).

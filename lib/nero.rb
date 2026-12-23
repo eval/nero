@@ -61,13 +61,14 @@ module Nero
 
   # Like Rails.application.config_for: symbol keys. See CONFIG_PERMITTED_CLASSES.
   # file: a name (`:app` → `config_dir/app.yml`) or a Pathname (used as is, relative to the cwd).
-  def self.config_for(file, env: nil, root: nil, permitted_classes: CONFIG_PERMITTED_CLASSES, &block)
+  # Other options are those of load_file, e.g. environ: and all_optional:.
+  def self.config_for(file, env: nil, root: nil, permitted_classes: CONFIG_PERMITTED_CLASSES, **opts, &block)
     root ||= env&.to_s
     path = case file
     when Pathname then file.expand_path
     else config_dir / "#{file}.yml"
     end
-    load_file(path, root:, permitted_classes:, symbolize_names: true, &block)
+    load_file(path, root:, permitted_classes:, symbolize_names: true, **opts, &block)
   end
 
   private_class_method def self.emit_warnings(warnings)
