@@ -29,3 +29,47 @@ jobs:
           bundler-cache: true
       - name: Run the default task
         run: bundle exec rake
+
+  # !secret/keyring against a real keyring: the macOS Keychain and the Secret Service.
+  keyring:
+    runs-on: ${{ matrix.os }}
+    name: Keyring (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - macos-latest
+          - ubuntu-latest
+    env:
+      NERO_KEYRING_SPEC: '1'
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: '3.3'
+          bundler-cache: true
+      # An unlocked keychain of our own, as the default one: a runner has no login session.
+      - name: Create a keychain (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          keychain="$RUNNER_TEMP/nero-spec.keychain-db"
+          security create-keychain -p nero "$keychain"
+          security set-keychain-settings "$keychain"
+          security unlock-keychain -p nero "$keychain"
+          security list-keychains -d user -s "$keychain"
+          security default-keychain -s "$keychain"
+      - name: Run the keyring specs (macOS)
+        if: runner.os == 'macOS'
+        run: bundle exec rspec spec/nero/keyring_spec.rb spec/nero/keyring_integration_spec.rb
+      # The Secret Service needs a D-Bus session and an unlocked keyring.
+      - name: Run the keyring specs (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gnome-keyring libsecret-tools dbus-x11
+          dbus-run-session -- bash -c '
+            echo nero | gnome-keyring-daemon --unlock --components=secrets
+            bundle exec rspec spec/nero/keyring_spec.rb spec/nero/keyring_integration_spec.rb
+          '
