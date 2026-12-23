@@ -143,13 +143,34 @@ module Nero
       return unless mapping.is_a?(::Psych::Nodes::Mapping)
 
       root_node = mapping.children.each_slice(2).find { |k, _| k.value == @root }&.last
-      used_anchors = root_node ? collect_aliases(root_node) : Set.new
+      used_anchors = root_node ? used_anchors(root_node, collect_anchors(mapping)) : Set.new
 
       mapping.children.each_slice(2) do |key_node, val_node|
         next if key_node.value == @root
 
         strip_custom_tags(val_node, keep: used_anchors)
       end
+    end
+
+    # The anchors `node` needs: those it aliases, and those the aliased nodes alias in turn
+    # (`production: {<<: *heroku}` with `heroku: &heroku {<<: *shared}` needs `shared` too).
+    def used_anchors(node, anchors)
+      used = Set.new
+      queue = collect_aliases(node).to_a
+      until queue.empty?
+        name = queue.shift
+        next unless used.add?(name) # seen before: also what ends a cycle
+
+        anchors.fetch(name, []).each { |anchored| queue.concat(collect_aliases(anchored).to_a) }
+      end
+      used
+    end
+
+    # Anchor name => the nodes that define it (YAML allows redefining a name: keep them all).
+    def collect_anchors(node, result = Hash.new { |h, k| h[k] = [] })
+      result[node.anchor] << node if node.respond_to?(:anchor) && node.anchor && !node.is_a?(::Psych::Nodes::Alias)
+      node.children.each { |child| collect_anchors(child, result) } if node.respond_to?(:children) && node.children
+      result
     end
 
     def collect_aliases(node, result = Set.new)

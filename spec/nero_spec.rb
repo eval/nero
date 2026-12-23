@@ -308,6 +308,50 @@ RSpec.describe Nero do
       end
     end
 
+    describe "anchors reached through another alias" do
+      let(:yaml) do
+        <<~Y
+          shared: &shared
+            ips: [!ip 10.0.0.1]
+            limits: &limits {max: !env/integer [MAX, 3]}
+          heroku: &heroku
+            <<: *shared
+            dyno: !env [DYNO, web]
+          other: &other
+            secret: !env SECRET
+            limits: *limits
+          production:
+            <<: *heroku
+          staging:
+            nested: {deeper: [*heroku]}
+        Y
+      end
+
+      it "keep their tags, through a chain of merges" do
+        expect(Nero.load(yaml, root: :production, environ: {}))
+          .to eq("ips" => [IPAddr.new("10.0.0.1")], "limits" => {"max" => 3}, "dyno" => "web")
+      end
+
+      it "keep their tags, when the chain starts deeper in the root" do
+        expect(Nero.load(yaml, root: :staging, environ: {}).dig("nested", "deeper", 0, "ips")).to eq([IPAddr.new("10.0.0.1")])
+      end
+
+      it "still strips a chain the selected root doesn't use" do
+        # `other` aliases `limits` as well, but nothing in production leads to `other`.
+        expect { Nero.load(yaml, root: :production, environ: {}) }.not_to raise_error
+      end
+
+      it "follows the chain from the root that defines it too" do
+        expect { Nero.load(yaml, root: :other, environ: {}) }.to raise_error(Nero::ParseError, /SECRET is not set/)
+        expect(Nero.load(yaml, root: :other, environ: {"SECRET" => "x"})).to eq("secret" => "x", "limits" => {"max" => 3})
+      end
+
+      it "keeps every definition of a redefined anchor name" do
+        yaml = "a: {x: &v !env/integer [N, 1]}\nb: &b {y: *v}\nc: {x: &v !env/integer [N, 2]}\nprod: {<<: *b}"
+        expect(Nero.load(yaml, root: :prod, environ: {})).to eq("y" => 1)
+      end
+    end
+
     # issue 13
     context "correct handling of anchors and aliases" do
       samples { Nero.load(<<~YAML, environ: {"A" => "5"})["b"] }
