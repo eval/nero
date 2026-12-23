@@ -119,6 +119,9 @@ Nero.config_for(:app, env: :production)
 # Pass the env-vars to use (default: ENV), e.g. in specs
 Nero.load_file("config/app.yml", root: :production, environ: {"SECRET" => "s3cr3t"})
 #=> {"secret" => "s3cr3t", "max_threads" => 5}
+# ...config_for takes the same options
+Nero.config_for(:app, env: :production, environ: {"SECRET" => "s3cr3t"})
+#=> {secret: "s3cr3t", max_threads: 5}
 
 # Without raising: a Result with value, errors and warnings
 result = Nero::Parser.new(root: :production).parse_file("config/app.yml")

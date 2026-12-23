@@ -466,6 +466,33 @@ RSpec.describe Nero do
     end
   end
 
+  describe "Nero.config_for takes the options of load_file" do
+    around do |ex|
+      Dir.mktmpdir do |dir|
+        @file = Pathname(dir) / "app.yml"
+        @file.write("dev:\n  secret: !env SECRET\n")
+        ex.run
+      end
+    end
+
+    it "environ:" do
+      expect(Nero.config_for(@file, env: :dev, environ: {"SECRET" => "s3cr3t"})).to eq(secret: "s3cr3t")
+      expect { Nero.config_for(@file, env: :dev, environ: {}) }.to raise_error(Nero::ParseError, /SECRET is not set/)
+    end
+
+    it "all_optional:" do
+      expect(Nero.config_for(@file, env: :dev, environ: {}, all_optional: true)).to eq(secret: nil)
+    end
+
+    it "symbolize_names: false, for string keys after all" do
+      expect(Nero.config_for(@file, env: :dev, environ: {"SECRET" => "x"}, symbolize_names: false)).to eq("secret" => "x")
+    end
+
+    it "rejects an unknown option" do
+      expect { Nero.config_for(@file, env: :dev, nope: 1) }.to raise_error(ArgumentError, /unknown keyword: :nope/)
+    end
+  end
+
   describe "deprecated Nero.parse / Nero.parse_file" do
     it "still load, with a warning" do
       expect { expect(Nero.parse("a: 1", environ: {})).to eq("a" => 1) }
