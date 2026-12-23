@@ -1,16 +1,11 @@
-Changes can be:
+## 0.7.0
 
-* ✨ Features
-* ⚠️ Breaking
-* 🐛 Bug Fixes
-* 🛠️ Developer
-* 🛡️ Security
-
-## [Unreleased]
+**Releasedate**: 23-12-2026  
+**Rubygems**: https://rubygems.org/gems/nero/versions/0.7.0  
 
 Total refactor and so quite some breaking changes. See [UPGRADING.md](UPGRADING.md) for a step-by-step guide from 0.6.
 
-## Breaking Changes
+### 💥 Breaking Changes
 
   - **`Nero.load` / `Nero.load_file` now return string keys**, like `YAML.load` (0.6: symbol keys). `Nero.load(...)[:foo]` silently gives `nil`: use `symbolize_names: true`, or `Nero.config_for` (symbol keys, like Rails). They raise `Nero::ParseError` with all errors at once; `Nero::Parser#parse`/`#parse_file` return a `Result` instead.
   - **Unknown tags are a parse error.** A tag Nero doesn't know used to pass through silently: Psych treats an unknown local tag as no tag at all, so a typo (`!env/intger PORT` → `"PORT"`), a custom tag that isn't registered (`!str/upcsae foo` → `"foo"`) or Psych's shorthands (`!ruby/sym`, `!str:Foo`, `!binary`) gave a plain value and no error. Now every `!tag` must be built in or registered; YAML core tags (`!!str`, `!!binary`, `!!set`, ...) work as before. The error suggests similar names: `unknown tag !env/intger (maybe you meant: !env/integer, !env/int)`.
@@ -42,13 +37,13 @@ Total refactor and so quite some breaking changes. See [UPGRADING.md](UPGRADING.
   - **An empty env var or credential counts as missing.** `FOO=` (or only whitespace) used to give `""`: for `!env FOO`, for `!env [FOO, fallback]` (the fallback was not used) and for `!credentials foo`. Now it is treated like a variable that is not set: an error for a required value (`environment variable FOO is empty`, `credential foo is empty`), the fallback when there is one, `nil` for `!env?` and with `NERO_ALL_OPTIONAL`. The same goes for the typed tags (`!env/integer`, `!env/bool`, ...), where an empty value used to be a coercion error even with a fallback. Exceptions: `!env/list` (an empty variable is `[]`), a fallback written in the YAML (`!env [FOO, ""]` stays `""`), and credentials that are not strings (`false`, `0`).
   - `!env` tags with more than a variable name and one fallback are a parse error: `!env/list [HOSTS, a, b]` used `a` and silently dropped `b`. Write a list fallback as a nested sequence: `!env/list [HOSTS, [a, b]]`.
 
-## Security
+### 🛡️ Security
 
   - A required secret can no longer be empty: `!env SECRET` and `!credentials secret` fail at boot for an empty value (see Breaking Changes). Before, an empty secret passed as "present", and e.g. an HMAC signed with it could be forged by anyone.
   - MFA required to publish this gem.
   - YAML can no longer instantiate arbitrary Ruby objects (`!ruby/object:...`). Like `YAML.load`, `Nero.load`/`load_file` only allow `Symbol`; `Nero.config_for` also allows `Date` and `Time` (unlike Rails' `config_for`, which uses `YAML.unsafe_load`). Anything else is a parse error; allow more with `permitted_classes:`, e.g. `Nero.load(yaml, permitted_classes: %w[Symbol Date])`. Aliases (anchors) stay allowed.
 
-## Features
+### ✨ Features
 
   - `!secret/keyring`: a secret from the OS keyring by service and account, for CLIs and scripts: `password: !secret/keyring [grimmory, gert]`. macOS Keychain (`security`) and the Linux/BSD Secret Service (`secret-tool`). Opt-in: `require "nero/keyring"`. An optional third argument is a fallback (`!secret/keyring [grimmory, gert, !env? GRIMMORY_PASSWORD]`), and a missing entry is `nil` with `NERO_ALL_OPTIONAL`. `Nero::KeyringTag.new(backend:, attributes:, timeout:)` for another backend (any callable), other attribute names or a longer wait.
 
@@ -65,7 +60,7 @@ Total refactor and so quite some breaking changes. See [UPGRADING.md](UPGRADING.
 
   - Deprecation warnings: deprecated usage is reported as `[nero] DEPRECATION WARNING: ...` on stderr (via `Kernel#warn`, so `-W0` silences it). `Nero::Parser#parse` exposes them as `Result#warnings`.
 
-## Bug fixes
+### 🐛 Fixes
 
   - `Nero.config_for` takes the options of `Nero.load_file` (`environ:`, `all_optional:`), e.g. to spec a config with given env-vars: `Nero.config_for(:app, env: :production, environ: {...})`. It raised `ArgumentError: unknown keyword: :environ`.
   - An anchor reached only through another alias lost its tags when loading a root: with `shared: &shared {ips: [!ip ...]}`, `heroku: &heroku {<<: *shared}` and `production: {<<: *heroku}`, loading `production` gave `ips` as plain strings, silently. Aliases are now followed all the way.
@@ -79,7 +74,7 @@ Total refactor and so quite some breaking changes. See [UPGRADING.md](UPGRADING.
   - Rails: `Nero.config_for(:app)` reads `Rails.root/config/app.yml` again, whatever the current directory (as 0.6 did via `config_dir`); without Rails it's `./config`. `Nero.config_dir` is the method to override.
   - Rails: credentials are looked up when a `!credentials` tag resolves, so parsing works before (or without) a Rails application; a `false` credential is returned instead of reported missing; a block passed to `parse`/`config_for` runs once.
 
-## Developer
+### 🛠️ Developer
 
   - Appraisal (psych 3/4 gemfiles) dropped; CI runs Ruby 3.3, 3.4, 4.0 and head.
   - All GitHub Actions pinned to a commit SHA and updated.
