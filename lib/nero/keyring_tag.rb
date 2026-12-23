@@ -12,7 +12,7 @@ module Nero
   #   password: !secret/keyring [grimmory, !ref grimmory.username]
   #   password: !secret/keyring [grimmory, gert, !env? GRIMMORY_PASSWORD]     # fallback
   #
-  # macOS: the Keychain, via `security find-generic-password -s <service> -a <account> -w`.
+  # macOS: the Keychain, via `security find-generic-password -s <service> -a <account> -g`.
   # Linux/BSD: the Secret Service (gnome-keyring, KWallet, KeePassXC), via
   # `secret-tool lookup service <service> account <account>`.
   #
@@ -85,8 +85,10 @@ module Nero
 
       argv = lookup_command(backend, service, account)
       out, err, status = run(argv)
-      # Exactly one newline, not strip: a password may end in a space.
-      return out.delete_suffix("\n") if status.success?
+      if status.success?
+        # Exactly one newline, not strip: a password may end in a space.
+        return (backend == :security) ? keychain_password(err) : out.delete_suffix("\n")
+      end
       return if not_found?(status, err)
 
       detail = err.to_s.strip
@@ -109,8 +111,22 @@ module Nero
     def lookup_command(backend, service, account)
       case backend
       # The full path: part of macOS, and not something to pick up from PATH.
-      when :security then ["/usr/bin/security", "find-generic-password", "-s", service, "-a", account, "-w"]
+      # -g, not -w: -w prints a secret with non-ASCII characters as hex, which can't be told
+      # from a secret that is a hex string.
+      when :security then ["/usr/bin/security", "find-generic-password", "-s", service, "-a", account, "-g"]
       when :secret_tool then ["secret-tool", "lookup", @attributes[0], service, @attributes[1], account]
+      end
+    end
+
+    # What `security -g` writes to stderr: `password: "s3cr3t"`, or, with anything but
+    # printable ASCII in it, `password: 0x70C3A4  "p\303\244"`. Nothing for an empty one.
+    def keychain_password(err)
+      case err
+      when /^password: 0x(\h+)/
+        secret = [$1].pack("H*").force_encoding(Encoding::UTF_8)
+        secret.valid_encoding? ? secret : secret.b
+      when /^password: "(.*)"$/
+        $1
       end
     end
 

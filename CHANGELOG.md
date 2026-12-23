@@ -50,7 +50,7 @@ Total refactor and so quite some breaking changes. See [UPGRADING.md](UPGRADING.
 
 ## Features
 
-  - `!secret/keyring`: a secret from the OS keyring by service and account, for CLIs and scripts: `password: !secret/keyring [grimmory, gert]`. macOS Keychain (`security`) and the Linux/BSD Secret Service (`secret-tool`). Opt-in: `require "nero/keyring"`. An optional third argument is a fallback (`!secret/keyring [grimmory, gert, !env? GRIMMORY_PASSWORD]`), and a missing entry is `nil` with `NERO_ALL_OPTIONAL`. `Nero::KeyringTag.new(backend:, attributes:, timeout:)` for another backend (any callable), other attribute names or a longer wait. The macOS side is untested.
+  - `!secret/keyring`: a secret from the OS keyring by service and account, for CLIs and scripts: `password: !secret/keyring [grimmory, gert]`. macOS Keychain (`security`) and the Linux/BSD Secret Service (`secret-tool`). Opt-in: `require "nero/keyring"`. An optional third argument is a fallback (`!secret/keyring [grimmory, gert, !env? GRIMMORY_PASSWORD]`), and a missing entry is `nil` with `NERO_ALL_OPTIONAL`. `Nero::KeyringTag.new(backend:, attributes:, timeout:)` for another backend (any callable), other attribute names or a longer wait.
 
   - `!env/list` / `!env?/list`: a comma-separated env value as an Array (`a.com, b.com` → `["a.com", "b.com"]`); the fallback can be a sequence: `!env/list [HOSTS, [localhost]]`.
   - `!env/ip` / `!env?/ip`: an env value as `IPAddr` (address or CIDR range).
@@ -83,6 +83,7 @@ Total refactor and so quite some breaking changes. See [UPGRADING.md](UPGRADING.
 
   - Appraisal (psych 3/4 gemfiles) dropped; CI runs Ruby 3.3, 3.4, 4.0 and head.
   - All GitHub Actions pinned to a commit SHA and updated.
+  - CI runs `!secret/keyring` against a real keyring, on macOS and Linux.
   - Specs: `sample` helper for table-driven specs (`spec/support/samples.rb`).
   - `bin/console` has `reload!`.
 
