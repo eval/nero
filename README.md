@@ -319,13 +319,13 @@ Nero.load_file(File.expand_path("~/.config/app/config.yml"))
 
   | | macOS (Keychain) | Linux, BSD (Secret Service: gnome-keyring, KWallet, KeePassXC) |
   |---|---|---|
-  | reads with | `security find-generic-password -s <service> -a <account> -w` | `secret-tool lookup service <service> account <account>` |
+  | reads with | `security find-generic-password -s <service> -a <account> -g` | `secret-tool lookup service <service> account <account>` |
   | add an entry | `security add-generic-password -U -s grimmory -a gert -w` | `secret-tool store --label=Grimmory service grimmory account gert` |
 
   Both commands to add an entry ask for the secret, so it stays out of your shell history. Good to know:
   - It is as safe as your keyring: any program running as you can read the entry, like the file it replaces. What you gain is a config file without a secret in it.
   - Linux: `secret-tool` comes with libsecret and needs your desktop session (its D-Bus), so not a system service or a bare ssh session. An entry is found by its attribute names: one stored by a tool that names them differently (Python's `keyring` and go-keyring use `service`/`username`) needs `attributes:`, see below.
-  - macOS: not tested yet. `security` prints a secret with non-ASCII characters hex-encoded, and reading an entry another app created may open an "allow access" dialog.
+  - macOS: reading an entry another app created may open an "allow access" dialog; one added with `security` doesn't.
   - Windows: no backend, bring your own (see below).
   - Nested tags resolve before the tag they are in, so put the keyring on the outside: `!env [PASSWORD, !secret/keyring [grimmory, gert]]` asks the keyring even when `PASSWORD` is set.
 
@@ -459,6 +459,10 @@ bin/setup  # Make sure it exits with code 0
 
 # Run tests
 rake
+
+# ...including !secret/keyring against the keyring of your machine (macOS, Linux);
+# adds and removes entries for the service "nero-spec"
+NERO_KEYRING_SPEC=1 rake
 ```
 
 Using [mise](https://mise.jdx.dev/) for env-vars is recommended.
