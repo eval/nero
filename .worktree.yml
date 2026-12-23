@@ -1,0 +1,40 @@
+# Worktree configuration for bonchi.
+# See https://github.com/eval/bonchi
+
+# Minimum bonchi version required.
+# min_version: 0.10.0.dev
+
+# Files to copy from the main worktree before setup.
+copy:
+  - _irbrc
+
+# Files to symlink from the main worktree (useful for large directories).
+link:
+  - tmp/.irb_history
+
+# Env var names to allocate unique ports for (from global pool).
+# ports:
+#   - PORT
+
+# Edits applied to files. Env vars ($VAR) are expanded.
+# Three actions: regex replace, append, upsert (replace-or-append).
+# edit:
+#   .env.local:
+#     # Replace — short form
+#     - "^PORT=.*": "PORT=$PORT"
+#     # Replace — full form (with optional missing: warn, default: halt)
+#     - match: "^DATABASE_URL=.*"
+#       with: "DATABASE_URL=postgres:///myapp_$WORKTREE_BRANCH_SLUG"
+#       missing: warn
+#     # Append a line unconditionally
+#     - append: "FOO=bar"
+#     # Replace if pattern matches, otherwise append
+#     - upsert: "^DEBUG="
+#       with: "DEBUG=1"
+
+# Commands to run before the setup command (port env vars are available).
+# pre_setup:
+#   - echo "preparing..."
+
+# The setup command to run last (none by default).
+setup: bin/setup
